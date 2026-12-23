@@ -65,7 +65,7 @@ class FakeIcomRadio(object):
 
     @property
     def address_fmt(self):
-        if self._radio.get_memsize() > 0x10000:
+        if self._radio.has_32bit_addresses():
             return 'I'
         else:
             return 'H'

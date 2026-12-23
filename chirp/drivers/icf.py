@@ -277,7 +277,7 @@ def process_data_frame(radio, frame, _mmap):
     #  - on both bytes[N:M] is a bytes
     # So we do a slice so we get consistent behavior
     # Checksum logic added by Rick DeWitt, 9/2019, issue # 7075
-    if len(_mmap) >= 0x10000:   # This map size not tested for checksum
+    if radio.has_32bit_addresses():
         saddr, = struct.unpack(">I", _data[0:4])
         length, = struct.unpack("B", _data[4:5])
         data = _data[5:5+length]
@@ -367,7 +367,7 @@ def _clone_from_radio(radio):
         start_hispeed_clone(radio, CMD_CLONE_OUT)
     else:
         send_clone_frame(radio, CMD_CLONE_OUT,
-                         radio.get_model(),
+                         radio.get_clone_request(),
                          raw=True)
 
     LOG.debug("Sent clone frame")
@@ -448,7 +448,7 @@ def send_mem_chunk(radio, stream, start, stop, bs=32):
         else:
             size = stop - i
 
-        if radio.get_memsize() >= 0x10000:
+        if radio.has_32bit_addresses():
             chunk = struct.pack(">IB", i, size)
         else:
             chunk = struct.pack(">HB", i, size)
@@ -505,7 +505,7 @@ def _clone_to_radio(radio):
         start_hispeed_clone(radio, CMD_CLONE_IN)
     else:
         send_clone_frame(radio, CMD_CLONE_IN,
-                         radio.get_model(),
+                         radio.get_clone_request(),
                          raw=True)
 
     frames = []
@@ -860,6 +860,10 @@ class IcomCloneModeRadio(chirp_common.CloneModeRadio):
     _raw_frames = False
     _highbit_flip = False
 
+    # Radios with 64KiB of memory or more use 32-bit addresses in CLONE_DAT
+    # frames. Set this for smaller radios that do so as well (IC-R20).
+    _force_32bit_addresses = False
+
     # Attributes that get put into ICF files when we export. The meaning
     # of these are unknown at this time, but differ per model (at least).
     # Saving ICF files will not be offered unless _icf_data has attributes.
@@ -877,9 +881,17 @@ class IcomCloneModeRadio(chirp_common.CloneModeRadio):
         """Returns the Icom model data for this radio"""
         return bytes([util.byte_to_int(x) for x in cls._model])
 
+    def get_clone_request(self):
+        """Returns the payload of the clone in/out command frames"""
+        return self.get_model()
+
     def get_endframe(self):
         """Returns the magic clone end frame for this radio"""
         return bytes([util.byte_to_int(x) for x in self._endframe])
+
+    def has_32bit_addresses(self):
+        """Returns True if clone data frames carry 32-bit addresses"""
+        return self._force_32bit_addresses or self.get_memsize() >= 0x10000
 
     def ignore_clone_result(self):
         """ignore the result of a clone"""
