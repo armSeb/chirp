@@ -127,6 +127,13 @@ class TestICR20(unittest.TestCase):
         self.radio.set_memory(mem)
         self.assertEqual(4, int(raw.tmode))
 
+    def test_comment(self):
+        settings = self.radio.get_settings()
+        settings['basic']['comment'].value = 'Test'
+        self.radio.set_settings(settings)
+        self.assertEqual(b'Test' + b' ' * 12,
+                         self.radio.get_mmap()[0x74ad:0x74bd])
+
     def test_ssb_limit(self):
         mem = self.radio.get_memory(0)
         mem.mode = 'USB'

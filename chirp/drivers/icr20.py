@@ -17,7 +17,7 @@ import logging
 
 from chirp.drivers import icf
 from chirp import chirp_common, directory, bitwise
-from chirp.settings import RadioSetting, RadioSettingGroup, \
+from chirp.settings import MemSetting, RadioSetting, RadioSettingGroup, \
     RadioSettings, RadioSettingValueBoolean, RadioSettingValueList, \
     RadioSettingValueString
 
@@ -113,7 +113,6 @@ DTCS_POLARITY = ["NN", "RR"]
 
 MAX_OFFSET = 159999990
 MAX_SSB_FREQ = 470000000
-CLONE_FOOTER = b"IcomCloneFormat3"
 
 
 def _lookup(table, index, default):
@@ -166,12 +165,6 @@ class ICR20Radio(icf.IcomCloneModeRadio):
     _double_ident = True
     _id_query_with_model = True
     _force_32bit_addresses = True
-
-    @classmethod
-    def match_model(cls, filedata, filename):
-        return (super().match_model(filedata, filename) or
-                (len(filedata) == cls._memsize and
-                 filedata.endswith(CLONE_FOOTER)))
 
     @classmethod
     def get_prompts(cls):
@@ -249,12 +242,18 @@ class ICR20Radio(icf.IcomCloneModeRadio):
     def _get_extra(self, _mem):
         step = min(int(_mem.ssb_step), len(SSB_STEPS) - 1)
         extra = RadioSettingGroup("extra", "Extra")
-        extra.append(RadioSetting(
+        rs = RadioSetting(
             "ssb_step", "SSB/CW Tuning Step",
-            RadioSettingValueList(SSB_STEPS, current_index=step)))
-        extra.append(RadioSetting(
+            RadioSettingValueList(SSB_STEPS, current_index=step))
+        rs.set_doc("Tuning step used in LSB, USB and CW modes. The radio "
+                   "stores it separately from the FM, WFM and AM step.")
+        extra.append(rs)
+        rs = RadioSetting(
             "vsc", "Voice Squelch Control (VSC)",
-            RadioSettingValueBoolean(int(_mem.tmode) == TMODE_VSC)))
+            RadioSettingValueBoolean(int(_mem.tmode) == TMODE_VSC))
+        rs.set_doc("Open the squelch only for modulated signals. Ignored "
+                   "if a tone mode is set.")
+        extra.append(rs)
         return extra
 
     def get_memory(self, number):
@@ -373,14 +372,12 @@ class ICR20Radio(icf.IcomCloneModeRadio):
         comment = "".join(
             c if c in chirp_common.CHARSET_ASCII else " "
             for c in str(self._memobj.comment)).rstrip()
-        basic.append(RadioSetting(
-            "comment", "Comment",
-            RadioSettingValueString(0, 16, comment, False)))
+        rs = MemSetting("comment", "Comment",
+                        RadioSettingValueString(0, 16, comment))
+        rs.set_doc("Free text stored in the radio, also shown by the Icom "
+                   "CS-R20 software.")
+        basic.append(rs)
         return RadioSettings(basic)
 
     def set_settings(self, settings):
-        for element in settings:
-            if not isinstance(element, RadioSetting):
-                self.set_settings(element)
-            elif element.get_name() == "comment":
-                self._memobj.comment = str(element.value).ljust(16)[:16]
+        settings.apply_to(self._memobj)
